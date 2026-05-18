@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(node --version)",
+      "PowerShell(npm --version)",
+      "PowerShell(winget install OpenJS.NodeJS.LTS --silent --accept-package-agreements --accept-source-agreements)",
+      "PowerShell(New-Item -ItemType Directory -Force \"c:\\\\Users\\\\SAMSUNG\\\\Desktop\\\\study_record_app\\\\src\\\\components\")",
+      "PowerShell(New-Item -ItemType Directory -Force \"c:\\\\Users\\\\SAMSUNG\\\\Desktop\\\\study_record_app\\\\src\\\\db\")",
+      "PowerShell(New-Item -ItemType Directory -Force \"c:\\\\Users\\\\SAMSUNG\\\\Desktop\\\\study_record_app\\\\src\\\\utils\")",
+      "PowerShell(New-Item -ItemType Directory -Force \"c:\\\\Users\\\\SAMSUNG\\\\Desktop\\\\study_record_app\\\\public\\\\icons\")"
+    ],
+    "additionalDirectories": [
+      "c:\\Users\\SAMSUNG\\Desktop\\study_record_app_temp"
+    ]
+  }
+}

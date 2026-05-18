@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>면학기록부 UI 에디터</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0f172a; color: #e2e8f0; display: flex; height: 100vh; overflow: hidden; }
+
+  /* ── 왼쪽 컨트롤 패널 ── */
+  #controls { width: 320px; min-width: 280px; background: #1e293b; border-right: 1px solid #334155; display: flex; flex-direction: column; overflow: hidden; }
+  #ctrl-header { padding: 14px 16px; background: #1e40af; font-weight: 700; font-size: 15px; flex-shrink: 0; }
+  #screen-tabs { display: flex; border-bottom: 1px solid #334155; flex-shrink: 0; }
+  .stab { flex: 1; padding: 8px 4px; text-align: center; font-size: 11px; cursor: pointer; color: #94a3b8; border-bottom: 2px solid transparent; transition: all .2s; }
+  .stab.active { color: #60a5fa; border-bottom-color: #60a5fa; font-weight: 600; }
+  #ctrl-body { flex: 1; overflow-y: auto; padding: 12px; }
+  #ctrl-body::-webkit-scrollbar { width: 4px; } #ctrl-body::-webkit-scrollbar-thumb { background: #475569; border-radius: 2px; }
+
+  .section { margin-bottom: 16px; }
+  .section-title { font-size: 11px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: .5px; margin-bottom: 8px; padding-bottom: 4px; border-bottom: 1px solid #334155; }
+  .row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 8px; }
+  .row label { font-size: 12px; color: #cbd5e1; white-space: nowrap; flex: 1; }
+  .row input[type=range] { width: 100px; accent-color: #3b82f6; }
+  .row input[type=color] { width: 32px; height: 24px; border: none; border-radius: 4px; cursor: pointer; background: none; }
+  .val { font-size: 11px; color: #60a5fa; min-width: 36px; text-align: right; font-family: monospace; }
+
+  #ctrl-footer { padding: 12px; border-top: 1px solid #334155; flex-shrink: 0; }
+  #export-btn { width: 100%; padding: 10px; background: #16a34a; color: white; border: none; border-radius: 8px; font-weight: 700; font-size: 14px; cursor: pointer; transition: background .2s; }
+  #export-btn:hover { background: #15803d; }
+  #reset-btn { width: 100%; padding: 7px; background: #475569; color: #e2e8f0; border: none; border-radius: 8px; font-size: 12px; cursor: pointer; margin-top: 6px; }
+
+  /* ── 오른쪽 프리뷰 ── */
+  #preview-wrap { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding: 20px; overflow: auto; gap: 16px; }
+  #preview-label { font-size: 12px; color: #64748b; }
+  #device { border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 2px #334155, 0 20px 60px rgba(0,0,0,.5); background: white; position: relative; }
+
+  /* ── 모달 ── */
+  #modal-bg { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.7); z-index: 100; align-items: center; justify-content: center; }
+  #modal-bg.show { display: flex; }
+  #modal { background: #1e293b; border-radius: 12px; padding: 24px; max-width: 600px; width: 90%; max-height: 80vh; display: flex; flex-direction: column; gap: 12px; }
+  #modal h2 { color: #60a5fa; font-size: 16px; }
+  #modal-text { background: #0f172a; border-radius: 8px; padding: 14px; font-family: monospace; font-size: 12px; color: #a3e635; overflow-y: auto; max-height: 50vh; white-space: pre-wrap; line-height: 1.6; }
+  #modal-actions { display: flex; gap: 8px; }
+  #copy-btn { flex: 1; padding: 10px; background: #1e40af; color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; }
+  #dl-btn { flex: 1; padding: 10px; background: #16a34a; color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; }
+  #close-btn { padding: 10px 16px; background: #475569; color: white; border: none; border-radius: 8px; cursor: pointer; }
+</style>
+</head>
+<body>
+
+<!-- 컨트롤 패널 -->
+<div id="controls">
+  <div id="ctrl-header">🎨 면학기록부 UI 에디터</div>
+  <div id="screen-tabs">
+    <div class="stab active" onclick="switchScreen('main')">메인</div>
+    <div class="stab" onclick="switchScreen('confirm')">확인</div>
+    <div class="stab" onclick="switchScreen('reason')">사유</div>
+    <div class="stab" onclick="switchScreen('absent')">복귀</div>
+    <div class="stab" onclick="switchScreen('admin')">관리자</div>
+  </div>
+  <div id="ctrl-body"></div>
+  <div id="ctrl-footer">
+    <button id="export-btn" onclick="exportMD()">📄 MD 파일로 추출</button>
+    <button id="reset-btn" onclick="resetAll()">↺ 기본값으로 초기화</button>
+  </div>
+</div>
+
+<!-- 프리뷰 -->
+<div id="preview-wrap">
+  <div id="preview-label">📱 태블릿 미리보기 (실제 비율)</div>
+  <div id="device">
+    <div id="app-root"></div>
+  </div>
+</div>
+
+<!-- MD 모달 -->
+<div id="modal-bg">
+  <div id="modal">
+    <h2>📄 UI 수정 요구서 (MD)</h2>
+    <div id="modal-text"></div>
+    <div id="modal-actions">
+      <button id="copy-btn" onclick="copyMD()">📋 클립보드 복사</button>
+      <button id="dl-btn" onclick="downloadMD()">💾 MD 파일 다운로드</button>
+      <button id="close-btn" onclick="closeModal()">닫기</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════
+// 1. 설정값 정의 (기본값 = 현재 구현된 값)
+// ═══════════════════════════════════════════════
+const DEFAULTS = {
+  // 공통
+  deviceWidth: 768,
+  deviceHeight: 540,
+  primaryColor: '#1e40af',
+  accentColor: '#2563eb',
+
+  // 시계 바
+  clockHeight: 44,
+  clockFontDate: 14,
+  clockFontTime: 22,
+
+  // 메인 레이아웃
+  absentListWidth: 160,
+
+  // 학번 입력
+  inputFontSize: 28,
+  inputPadX: 16,
+  inputPadY: 8,
+
+  // 숫자패드
+  keySize: 80,
+  keyGap: 8,
+  keyFontSize: 20,
+  keyRadius: 12,
+
+  // 외출중 목록
+  absentHeaderH: 36,
+  absentItemPadX: 12,
+  absentItemPadY: 8,
+  absentNameSize: 13,
+  absentDetailSize: 11,
+
+  // 사유 버튼
+  reasonEmojiSize: 30,
+  reasonLabelSize: 13,
+  reasonPadY: 16,
+  reasonGap: 12,
+  reasonRadius: 12,
+
+  // 확인 화면
+  confirmNameSize: 22,
+  confirmSubSize: 14,
+  confirmBtnH: 52,
+  confirmBtnFont: 17,
+
+  // 하단 바
+  bottomBarH: 44,
+  bottomBtnFont: 13,
+};
+
+let C = { ...DEFAULTS };
+const CHANGES = {};
+let currentScreen = 'main';
+let mdContent = '';
+
+// ═══════════════════════════════════════════════
+// 2. 화면별 컨트롤 정의
+// ═══════════════════════════════════════════════
+const SCREEN_CONTROLS = {
+  main: [
+    { section: '디바이스 크기', items: [
+      { key: 'deviceWidth',  label: '가로 (px)', min: 400, max: 1200, step: 10 },
+      { key: 'deviceHeight', label: '세로 (px)', min: 300, max: 900,  step: 10 },
+    ]},
+    { section: '색상', items: [
+      { key: 'primaryColor', label: '기본 색상', type: 'color' },
+      { key: 'accentColor',  label: '강조 색상', type: 'color' },
+    ]},
+    { section: '시계 바', items: [
+      { key: 'clockHeight',   label: '높이 (px)',    min: 30, max: 80,  step: 2 },
+      { key: 'clockFontDate', label: '날짜 글씨 (px)', min: 10, max: 24, step: 1 },
+      { key: 'clockFontTime', label: '시각 글씨 (px)', min: 14, max: 40, step: 1 },
+    ]},
+    { section: '레이아웃', items: [
+      { key: 'absentListWidth', label: '외출목록 너비 (px)', min: 100, max: 300, step: 8 },
+    ]},
+    { section: '학번 입력창', items: [
+      { key: 'inputFontSize', label: '글씨 크기 (px)', min: 16, max: 48, step: 1 },
+      { key: 'inputPadX',    label: '좌우 여백 (px)', min: 4, max: 40, step: 2 },
+      { key: 'inputPadY',    label: '상하 여백 (px)', min: 2, max: 24, step: 2 },
+    ]},
+    { section: '숫자 키패드', items: [
+      { key: 'keySize',     label: '버튼 크기 (px)',  min: 48, max: 120, step: 4 },
+      { key: 'keyGap',      label: '버튼 간격 (px)',  min: 2,  max: 20,  step: 1 },
+      { key: 'keyFontSize', label: '글씨 크기 (px)',  min: 12, max: 36,  step: 1 },
+      { key: 'keyRadius',   label: '모서리 둥글기 (px)', min: 0, max: 30, step: 2 },
+    ]},
+    { section: '하단 버튼 바', items: [
+      { key: 'bottomBarH',   label: '높이 (px)',    min: 32, max: 80, step: 2 },
+      { key: 'bottomBtnFont', label: '글씨 크기 (px)', min: 10, max: 20, step: 1 },
+    ]},
+  ],
+  confirm: [
+    { section: '학생 확인 화면', items: [
+      { key: 'confirmNameSize', label: '이름 글씨 (px)',  min: 14, max: 40, step: 1 },
+      { key: 'confirmSubSize',  label: '학년반 글씨 (px)', min: 10, max: 24, step: 1 },
+      { key: 'confirmBtnH',    label: '버튼 높이 (px)',  min: 36, max: 80, step: 2 },
+      { key: 'confirmBtnFont', label: '버튼 글씨 (px)',  min: 12, max: 28, step: 1 },
+    ]},
+  ],
+  reason: [
+    { section: '사유 선택 버튼', items: [
+      { key: 'reasonEmojiSize', label: '이모지 크기 (px)', min: 16, max: 56, step: 2 },
+      { key: 'reasonLabelSize', label: '라벨 글씨 (px)',  min: 10, max: 22, step: 1 },
+      { key: 'reasonPadY',     label: '버튼 상하 여백 (px)', min: 6, max: 40, step: 2 },
+      { key: 'reasonGap',      label: '버튼 간격 (px)',   min: 4, max: 28, step: 2 },
+      { key: 'reasonRadius',   label: '모서리 둥글기 (px)', min: 0, max: 28, step: 2 },
+    ]},
+  ],
+  absent: [
+    { section: '외출중 목록', items: [
+      { key: 'absentHeaderH',   label: '헤더 높이 (px)',  min: 24, max: 60, step: 2 },
+      { key: 'absentItemPadX',  label: '항목 좌우 여백 (px)', min: 4, max: 24, step: 2 },
+      { key: 'absentItemPadY',  label: '항목 상하 여백 (px)', min: 4, max: 20, step: 2 },
+      { key: 'absentNameSize',  label: '이름 글씨 (px)',  min: 10, max: 20, step: 1 },
+      { key: 'absentDetailSize',label: '상세 글씨 (px)',  min: 9,  max: 16, step: 1 },
+    ]},
+  ],
+  admin: [
+    { section: '관리자 패널', items: [
+      { key: 'primaryColor', label: '헤더 색상', type: 'color' },
+    ]},
+  ],
+};
+
+// ═══════════════════════════════════════════════
+// 3. 컨트롤 패널 렌더링
+// ═══════════════════════════════════════════════
+function renderControls() {
+  const body = document.getElementById('ctrl-body');
+  const groups = SCREEN_CONTROLS[currentScreen] || [];
+  body.innerHTML = groups.map(g => `
+    <div class="section">
+      <div class="section-title">${g.section}</div>
+      ${g.items.map(item => {
+        if (item.type === 'color') {
+          return `<div class="row">
+            <label>${item.label}</label>
+            <input type="color" value="${C[item.key]}" oninput="update('${item.key}', this.value)">
+            <span class="val" id="v_${item.key}">${C[item.key]}</span>
+          </div>`;
+        }
+        return `<div class="row">
+          <label>${item.label}</label>
+          <input type="range" min="${item.min}" max="${item.max}" step="${item.step||1}" value="${C[item.key]}"
+            oninput="update('${item.key}', +this.value)">
+          <span class="val" id="v_${item.key}">${C[item.key]}</span>
+        </div>`;
+      }).join('')}
+    </div>
+  `).join('');
+}
+
+function update(key, val) {
+  C[key] = val;
+  document.getElementById('v_' + key).textContent = val;
+  if (val !== DEFAULTS[key]) CHANGES[key] = { from: DEFAULTS[key], to: val };
+  else delete CHANGES[key];
+  renderPreview();
+}
+
+function switchScreen(name) {
+  currentScreen = name;
+  document.querySelectorAll('.stab').forEach((t,i) => {
+    t.classList.toggle('active', ['main','confirm','reason','absent','admin'][i] === name);
+  });
+  renderControls();
+  renderPreview();
+}
+
+function resetAll() {
+  Object.assign(C, DEFAULTS);
+  Object.keys(CHANGES).forEach(k => delete CHANGES[k]);
+  renderControls();
+  renderPreview();
+}
+
+// ═══════════════════════════════════════════════
+// 4. 미리보기 렌더링
+// ═══════════════════════════════════════════════
+function renderPreview() {
+  const device = document.getElementById('device');
+  device.style.width = C.deviceWidth + 'px';
+  device.style.height = C.deviceHeight + 'px';
+
+  const root = document.getElementById('app-root');
+  root.style.width = C.deviceWidth + 'px';
+  root.style.height = C.deviceHeight + 'px';
+  root.style.overflow = 'hidden';
+  root.style.display = 'flex';
+  root.style.flexDirection = 'column';
+  root.style.background = '#f8fafc';
+  root.style.fontFamily = '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+
+  const screens = { main: renderMain, confirm: renderConfirm, reason: renderReason, absent: renderAbsent, admin: renderAdmin };
+  root.innerHTML = (screens[currentScreen] || renderMain)();
+}
+
+function clockBar() {
+  return `<div style="background:${C.primaryColor};color:white;height:${C.clockHeight}px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;flex-shrink:0;">
+    <span style="font-size:${C.clockFontDate}px;font-weight:500;">2026-05-18 (월)</span>
+    <span style="font-size:${C.clockFontTime}px;font-weight:700;font-family:monospace;">19:30</span>
+  </div>`;
+}
+
+function bottomBar() {
+  return `<div style="background:white;border-top:1px solid #e2e8f0;height:${C.bottomBarH}px;display:flex;gap:8px;padding:0 12px;align-items:center;flex-shrink:0;">
+    <button style="flex:1;height:${C.bottomBarH-12}px;background:${C.accentColor};color:white;border:none;border-radius:8px;font-weight:700;font-size:${C.bottomBtnFont}px;cursor:pointer;">📤 기록 출력</button>
+    <button style="flex:1;height:${C.bottomBarH-12}px;background:#374151;color:white;border:none;border-radius:8px;font-weight:700;font-size:${C.bottomBtnFont}px;cursor:pointer;">⚙️ 관리자</button>
+  </div>`;
+}
+
+function absentPanel() {
+  const items = [
+    { name:'홍길동', reason:'화장실', time:'19:05', mins:25, warn:false },
+    { name:'김철수', reason:'기타', time:'18:28', mins:62, warn:true },
+    { name:'이영희', reason:'상담', time:'19:10', mins:20, warn:false },
+  ];
+  return `<div style="width:${C.absentListWidth}px;flex-shrink:0;display:flex;flex-direction:column;padding:8px 6px;gap:0;">
+    <div style="background:${C.primaryColor};color:white;text-align:center;height:${C.absentHeaderH}px;line-height:${C.absentHeaderH}px;font-weight:700;font-size:13px;border-radius:8px 8px 0 0;">외출 중 (3)</div>
+    <div style="flex:1;overflow-y:auto;background:white;border-radius:0 0 8px 8px;box-shadow:0 1px 4px rgba(0,0,0,.08);">
+      ${items.map(i => `
+        <div style="padding:${C.absentItemPadY}px ${C.absentItemPadX}px;border-bottom:1px solid #f1f5f9;cursor:pointer;background:${i.warn?'#fff7f7':'white'};">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="font-weight:700;font-size:${C.absentNameSize}px;color:#1e293b;">${i.name}</span>
+            <span style="font-size:${C.absentDetailSize}px;font-weight:600;color:${i.warn?'#dc2626':'#2563eb'};">${i.warn?'⚠️ '+i.mins+'분':i.mins+'분'}</span>
+          </div>
+          <div style="font-size:${C.absentDetailSize}px;color:#94a3b8;">${i.reason} · ${i.time}~</div>
+        </div>`).join('')}
+    </div>
+  </div>`;
+}
+
+function renderMain() {
+  const inputDisplay = '_ _ _ _ _';
+  const keys = [['1','2','3'],['4','5','6'],['7','8','9'],['⌫','0','✓']];
+  const keypad = `<div style="display:grid;grid-template-columns:repeat(3,${C.keySize}px);gap:${C.keyGap}px;">
+    ${keys.flat().map(k => {
+      const isOk = k==='✓', isDel = k==='⌫';
+      const bg = isOk ? C.accentColor : isDel ? '#fee2e2' : 'white';
+      const fg = isOk ? 'white' : isDel ? '#dc2626' : '#1e293b';
+      const border = isOk||isDel ? 'none' : '1px solid #e2e8f0';
+      return `<button style="width:${C.keySize}px;height:${C.keySize*0.8}px;background:${bg};color:${fg};border:${border};border-radius:${C.keyRadius}px;font-size:${C.keyFontSize}px;font-weight:700;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.1);">${k}</button>`;
+    }).join('')}
+  </div>`;
+  return `
+    ${clockBar()}
+    <div style="flex:1;display:flex;overflow:hidden;">
+      <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:16px;">
+        <p style="color:#64748b;font-size:${C.inputFontSize*0.5}px;font-weight:500;">학번을 입력하세요</p>
+        <div style="background:#f1f5f9;border:2px solid #bfdbfe;border-radius:12px;padding:${C.inputPadY}px ${C.inputPadX}px;font-size:${C.inputFontSize}px;font-family:monospace;letter-spacing:8px;color:#1e40af;min-width:200px;text-align:center;">${inputDisplay}</div>
+        ${keypad}
+      </div>
+      ${absentPanel()}
+    </div>
+    ${bottomBar()}`;
+}
+
+function renderConfirm() {
+  return `
+    ${clockBar()}
+    <div style="flex:1;display:flex;overflow:hidden;">
+      <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:16px;">
+        <div style="font-size:48px;">👤</div>
+        <div style="text-align:center;">
+          <div style="font-size:${C.confirmNameSize}px;font-weight:700;color:#1e293b;">홍길동</div>
+          <div style="font-size:${C.confirmSubSize}px;color:#64748b;margin-top:4px;">2학년 1반 30번</div>
+        </div>
+        <p style="color:#475569;font-size:14px;font-weight:500;">맞나요?</p>
+        <div style="display:flex;gap:12px;width:260px;">
+          <button style="flex:1;height:${C.confirmBtnH}px;border:2px solid #d1d5db;background:white;color:#6b7280;border-radius:12px;font-size:${C.confirmBtnFont}px;font-weight:700;cursor:pointer;">아니오</button>
+          <button style="flex:1;height:${C.confirmBtnH}px;background:${C.accentColor};color:white;border:none;border-radius:12px;font-size:${C.confirmBtnFont}px;font-weight:700;cursor:pointer;">예</button>
+        </div>
+      </div>
+      ${absentPanel()}
+    </div>
+    ${bottomBar()}`;
+}
+
+function renderReason() {
+  const reasons = [['🚻','화장실'],['💧','물 마시기'],['💊','상비약 수령'],['💬','상담'],['⋯','기타']];
+  return `
+    ${clockBar()}
+    <div style="flex:1;display:flex;overflow:hidden;">
+      <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;">
+        <p style="color:#475569;font-size:14px;font-weight:500;">외출 사유를 선택하세요</p>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:${C.reasonGap}px;width:280px;">
+          ${reasons.map(([e,l]) => `
+            <button style="background:white;border:2px solid #bfdbfe;border-radius:${C.reasonRadius}px;padding:${C.reasonPadY}px 8px;display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.08);">
+              <span style="font-size:${C.reasonEmojiSize}px;">${e}</span>
+              <span style="font-size:${C.reasonLabelSize}px;font-weight:700;color:#374151;">${l}</span>
+            </button>`).join('')}
+        </div>
+        <button style="color:#94a3b8;font-size:12px;background:none;border:none;text-decoration:underline;cursor:pointer;margin-top:4px;">취소</button>
+      </div>
+      ${absentPanel()}
+    </div>
+    ${bottomBar()}`;
+}
+
+function renderAbsent() {
+  return `
+    ${clockBar()}
+    <div style="flex:1;display:flex;overflow:hidden;">
+      <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:16px;">
+        <div style="font-size:40px;">🔄</div>
+        <div style="text-align:center;">
+          <div style="font-size:${C.confirmNameSize}px;font-weight:700;color:#1e293b;">홍길동</div>
+          <div style="font-size:${C.confirmSubSize}px;color:#94a3b8;margin-top:4px;">이미 외출 중입니다<br>(19:05 · 화장실)</div>
+        </div>
+        <p style="color:#475569;font-size:14px;font-weight:500;">복귀하셨나요?</p>
+        <div style="display:flex;gap:12px;width:260px;">
+          <button style="flex:1;height:${C.confirmBtnH}px;border:2px solid #d1d5db;background:white;color:#6b7280;border-radius:12px;font-size:${C.confirmBtnFont}px;font-weight:700;cursor:pointer;">아니오</button>
+          <button style="flex:1;height:${C.confirmBtnH}px;background:#16a34a;color:white;border:none;border-radius:12px;font-size:${C.confirmBtnFont}px;font-weight:700;cursor:pointer;">예, 복귀</button>
+        </div>
+      </div>
+      ${absentPanel()}
+    </div>
+    ${bottomBar()}`;
+}
+
+function renderAdmin() {
+  const items = [
+    { icon:'📤', label:'기록 출력', desc:'PIN 없이 즉시 엑셀 다운로드', color:'#eff6ff', border:'#bfdbfe' },
+    { icon:'📋', label:'명단 업로드', desc:'새 엑셀로 학생 명단 교체', color:'#f0fdf4', border:'#bbf7d0' },
+    { icon:'🗑️', label:'기록 초기화', desc:'이동 기록만 삭제 (명단 유지)', color:'#fff1f2', border:'#fecdd3' },
+    { icon:'📝', label:'오류 로그 다운로드', desc:'30일 이내 오류 로그 엑셀로 다운로드', color:'#f8fafc', border:'#e2e8f0' },
+  ];
+  return `
+    <div style="background:${C.primaryColor};color:white;height:${C.clockHeight}px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;flex-shrink:0;">
+      <span style="font-weight:700;font-size:16px;">관리자 메뉴</span>
+      <span style="font-size:22px;cursor:pointer;">✕</span>
+    </div>
+    <div style="flex:1;padding:16px;display:flex;flex-direction:column;gap:10px;overflow-y:auto;background:#f8fafc;">
+      ${items.map(i => `
+        <button style="background:${i.color};border:2px solid ${i.border};border-radius:12px;padding:12px 16px;display:flex;align-items:center;gap:12px;text-align:left;cursor:pointer;width:100%;">
+          <span style="font-size:22px;">${i.icon}</span>
+          <div>
+            <div style="font-weight:700;color:#1e293b;font-size:14px;">${i.label}</div>
+            <div style="color:#94a3b8;font-size:11px;">${i.desc}</div>
+          </div>
+        </button>`).join('')}
+    </div>`;
+}
+
+// ═══════════════════════════════════════════════
+// 5. MD 추출
+// ═══════════════════════════════════════════════
+const KEY_LABELS = {
+  deviceWidth:'디바이스 가로', deviceHeight:'디바이스 세로',
+  primaryColor:'기본 색상(헤더)', accentColor:'강조 색상(버튼)',
+  clockHeight:'시계바 높이', clockFontDate:'날짜 글씨', clockFontTime:'시각 글씨',
+  absentListWidth:'외출목록 너비', inputFontSize:'학번 입력 글씨',
+  inputPadX:'입력창 좌우 여백', inputPadY:'입력창 상하 여백',
+  keySize:'키패드 버튼 크기', keyGap:'키패드 간격', keyFontSize:'키패드 글씨', keyRadius:'키패드 모서리',
+  absentHeaderH:'외출목록 헤더 높이', absentItemPadX:'외출목록 좌우 여백',
+  absentItemPadY:'외출목록 상하 여백', absentNameSize:'외출목록 이름 글씨', absentDetailSize:'외출목록 상세 글씨',
+  reasonEmojiSize:'사유버튼 이모지 크기', reasonLabelSize:'사유버튼 라벨 글씨',
+  reasonPadY:'사유버튼 상하 여백', reasonGap:'사유버튼 간격', reasonRadius:'사유버튼 모서리',
+  confirmNameSize:'확인화면 이름 글씨', confirmSubSize:'확인화면 학년반 글씨',
+  confirmBtnH:'확인 버튼 높이', confirmBtnFont:'확인 버튼 글씨',
+  bottomBarH:'하단바 높이', bottomBtnFont:'하단바 버튼 글씨',
+};
+
+function exportMD() {
+  const now = new Date();
+  const ts = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+  const changedKeys = Object.keys(CHANGES);
+
+  let md = `# 면학기록부 UI 수정 요구서\n\n`;
+  md += `> **작성일**: ${ts}  \n`;
+  md += `> **수정 항목 수**: ${changedKeys.length}개\n\n---\n\n`;
+
+  if (changedKeys.length === 0) {
+    md += `## 변경 사항 없음\n\n현재 기본값과 동일합니다.\n`;
+  } else {
+    md += `## 변경된 항목\n\n`;
+    md += `| 항목 | 기존값 | 변경값 |\n|------|--------|--------|\n`;
+    changedKeys.forEach(k => {
+      const label = KEY_LABELS[k] || k;
+      md += `| ${label} | \`${CHANGES[k].from}\` | \`${CHANGES[k].to}\` |\n`;
+    });
+    md += `\n---\n\n`;
+    md += `## 전체 현재 설정값\n\n`;
+    md += `| 항목 | 값 |\n|------|----|\n`;
+    Object.entries(C).forEach(([k, v]) => {
+      const label = KEY_LABELS[k] || k;
+      const changed = k in CHANGES;
+      md += `| ${changed ? '**'+label+'** ⬅️' : label} | \`${v}\` |\n`;
+    });
+    md += `\n---\n\n`;
+    md += `## Claude에게 전달할 수정 요청\n\n`;
+    md += `위 표의 변경 항목을 기준으로 \`src/\` 내 해당 컴포넌트의 Tailwind 클래스를 수정해주세요:\n\n`;
+    changedKeys.forEach(k => {
+      const label = KEY_LABELS[k] || k;
+      md += `- **${label}**: \`${CHANGES[k].from}\` → \`${CHANGES[k].to}\`\n`;
+    });
+  }
+  md += `\n---\n*이 파일은 ui-editor.html에서 자동 생성되었습니다.*\n`;
+
+  mdContent = md;
+  document.getElementById('modal-text').textContent = md;
+  document.getElementById('modal-bg').classList.add('show');
+}
+
+function copyMD() {
+  navigator.clipboard.writeText(mdContent).then(() => {
+    document.getElementById('copy-btn').textContent = '✅ 복사됨!';
+    setTimeout(() => { document.getElementById('copy-btn').textContent = '📋 클립보드 복사'; }, 2000);
+  });
+}
+
+function downloadMD() {
+  const blob = new Blob([mdContent], { type: 'text/markdown' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `ui-changes-${Date.now()}.md`;
+  a.click();
+}
+
+function closeModal() {
+  document.getElementById('modal-bg').classList.remove('show');
+}
+
+// 초기 렌더링
+renderControls();
+renderPreview();
+</script>
+</body>
+</html>
