@@ -16,7 +16,7 @@ export default defineConfig({
         background_color: '#ffffff',
         display: 'standalone',
         orientation: 'any',
-        start_url: '/',
+        start_url: '/study_record_app/',
         icons: [
           {
             src: 'icons/icon-192.png',
@@ -36,8 +36,9 @@ export default defineConfig({
       }
     })
   ],
-  base: './',
+  base: '/study_record_app/',
   build: {
+    outDir: 'docs',
     rollupOptions: {
       output: {
         manualChunks: {
